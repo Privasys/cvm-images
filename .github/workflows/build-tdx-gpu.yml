@@ -139,7 +139,23 @@ jobs:
       - name: Build image
         run: |
           cd images/tdx-gpu
-          sudo mkosi ${{ matrix.mkosi_args }} build
+          mkdir -p mkosi.pkgcache
+          sudo mkosi ${{ matrix.mkosi_args }} --package-cache-dir mkosi.pkgcache build
+
+      - name: Record the NVIDIA driver packages
+        # NVIDIA's CUDA repository is live, not covered by Snapshot=: log the
+        # exact .debs this image installed (pinned in cuda-repository-pin-600)
+        # so its measurement traces to them.
+        run: |
+          cd images/tdx-gpu
+          REV=$(awk '/^Pin: version 5/ {print $3}' mkosi.pkgmanager/etc/apt/preferences.d/cuda-repository-pin-600)
+          [ -n "$REV" ] || { echo "::error::no driver version pin found"; exit 1; }
+          DEBS=$(sudo find mkosi.pkgcache -name "*_${REV}_*.deb" | sort)
+          for p in libnvidia-compute nvidia-firmware; do
+            echo "$DEBS" | grep -q "/${p}_${REV}_" || { echo "::error::${p} ${REV} .deb not in the package cache"; exit 1; }
+          done
+          echo "NVIDIA driver packages, ${REV}:"
+          for d in $DEBS; do echo "$(sudo sha256sum "$d" | cut -d' ' -f1)  $(basename "$d")"; done
 
       - name: Verify partitions
         run: |
