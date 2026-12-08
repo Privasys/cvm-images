@@ -66,7 +66,7 @@ apt-get install -y --no-install-recommends \
 # NVIDIA version in build-nvidia-modules.sh (the GPU image installs both).
 echo ""
 echo "=== Resolving kernel version ==="
-KERNEL_ABI="${KERNEL_ABI:-7.0.0-43}"
+KERNEL_ABI="${KERNEL_ABI:-7.0.0-44}"
 KVER="$KERNEL_ABI"
 KMAJMIN=$(echo "$KVER" | grep -oP '^\d+\.\d+')
 echo "Target: linux-image-unsigned-${KVER}-generic  (version $KVER, series $KMAJMIN)"
@@ -85,12 +85,12 @@ sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/*.sources 2>
 # Ubuntu drops a superseded kernel's source from its index and pool, so the
 # live archive alone stops serving a pinned ABI once the next one ships. Bump
 # this with KERNEL_ABI, to a snapshot that publishes that ABI.
-KERNEL_SRC_SNAPSHOT="${KERNEL_SRC_SNAPSHOT:-20261118T000000Z}"
+KERNEL_SRC_SNAPSHOT="${KERNEL_SRC_SNAPSHOT:-20261208T000000Z}"
 echo "deb-src https://snapshot.ubuntu.com/ubuntu/$KERNEL_SRC_SNAPSHOT noble-updates main" \
     > /etc/apt/sources.list.d/kernel-src-snapshot.list
 apt-get update -qq
 
-# The source version for exactly this ABI (e.g. 7.0.0-43.43~24.04.1).
+# The source version for exactly this ABI (e.g. 7.0.0-44.44~24.04.1).
 SRC_VER=$(apt-cache showsrc "$SRC_PKG" \
     | awk -v k="$KVER." '$1 == "Version:" && index($2, k) == 1 { print $2 }' \
     | sort -V | tail -1)

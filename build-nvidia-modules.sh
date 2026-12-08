@@ -18,20 +18,21 @@
 #
 # Usage:
 #   ./build-nvidia-modules.sh [--output-dir /path/to/output]
-#   ./build-nvidia-modules.sh --kernel-version 7.0.0-43-generic
+#   ./build-nvidia-modules.sh --kernel-version 7.0.0-44-generic
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATCH_DIR="$SCRIPT_DIR/patches/nvidia"
 OUTPUT_DIR="${1:-$SCRIPT_DIR/nvidia-cc-bundle}"
-# Must match the userspace driver version the image installs. Ubuntu's
-# prebuilt linux-modules-nvidia-595-server-open-7.0.0-43-generic requires
-# exactly the 595.91.07 userspace (the only 595 userspace left in
-# noble-updates/-security); nvidia-smi and libcuda refuse to talk to a kernel
-# module of a different version. (595.71.05 paired with ABI 6.17.0-35,
+# Must match the userspace driver version the image installs: nvidia-smi
+# and libcuda refuse to talk to a kernel module of a different version.
+# 595.112.13 fixes CVE-2026-65152 (NVIDIA bulletin 5950). Ubuntu has not
+# packaged it yet, so the GPU images take this userspace from NVIDIA's CUDA
+# repository. (595.91.07 paired with ABI 7.0.0-43,
+# 595.71.05 with ABI 6.17.0-35,
 # 595.58.03 with 6.17.0-23.)
-NVIDIA_VERSION="${NVIDIA_VERSION:-595.91.07}"
+NVIDIA_VERSION="${NVIDIA_VERSION:-595.112.13}"
 NVIDIA_URL="https://github.com/NVIDIA/open-gpu-kernel-modules/archive/refs/tags/${NVIDIA_VERSION}.tar.gz"
 BUILD_DIR="/tmp/privasys-nvidia-build-$$"
 JOBS="$(nproc)"
