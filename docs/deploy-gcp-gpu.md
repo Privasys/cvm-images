@@ -82,7 +82,7 @@ nvidia-smi -q | grep -A5 "Confidential Compute"
 - **Spot VM**: The a3-highgpu-1g instance will be preempted. Plan for graceful shutdown.
 - **Local SSDs are ephemeral**: Data on NVMe local SSDs is lost on VM stop/preemption. Use persistent disks or GCS for data that must survive restarts.
 - **CC mode overhead**: H100 CC mode reserves ~1.3 GB for firmware, leaving 78.72 GiB usable of 80 GB.
-- **Module signing**: The kernel command line includes `module.sig_enforce=1`. Only Canonical-signed kernel modules load. DKMS modules will be rejected.
+- **Module signing**: The kernel command line includes `module.sig_enforce=1`. Only modules signed by the kernel build's own key load: the kernel's in-tree modules and the NVIDIA CC modules built and signed in the same CI job. DKMS modules are rejected.
 
 ## Enclave OS Virtual
 

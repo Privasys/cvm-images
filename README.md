@@ -143,7 +143,7 @@ cd cvm-images
 # (CI does this automatically). For tdx-gpu, also stage the signed
 # NVIDIA CC bundle under mkosi.extra.nvidia-cc/ - see
 # .github/workflows/build-tdx-gpu.yml for the exact layout.
-gh release download kernel-v0.5.2 -R Privasys/cvm-images \
+gh release download kernel-v0.5.3 -R Privasys/cvm-images \
     --pattern 'linux-*.deb' --dir images/tdx-base/kernel-debs
 
 # Build a cloud-agnostic image (no cloud-specific packages):
