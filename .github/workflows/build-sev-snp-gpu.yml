@@ -94,7 +94,7 @@ jobs:
 
           # GPU image NVIDIA service symlinks
           cd images/sev-snp-gpu/mkosi.extra/etc/systemd/system/multi-user.target.wants
-          for f in nvidia-persistenced.service nvidia-fabricmanager.service; do
+          for f in cvm-runtime-init.service nvidia-fabricmanager.service; do
             if [ -f "$f" ] && [ ! -L "$f" ]; then
               target=$(cat "$f")
               rm "$f"
@@ -102,7 +102,7 @@ jobs:
             fi
           done
 
-      - name: Download patched CVM Guard kernel
+      - name: Download patched CVM Guard kernel + signed NVIDIA CC bundle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -118,6 +118,23 @@ jobs:
             --pattern 'linux-*.deb' --dir images/sev-snp-gpu/kernel-debs
           rm -f images/sev-snp-gpu/kernel-debs/linux-headers-*.deb
           ls -lh images/sev-snp-gpu/kernel-debs/
+
+          # Bake the SIGNED patched CC modules from the same release so the
+          # module vermagic matches the kernel and the signature chains to
+          # its builtin trusted keyring (module.sig_enforce=1).
+          mkdir -p /tmp/nvcc
+          gh release download "$KERNEL_TAG" --repo ${{ github.repository }} \
+            --pattern 'nvidia-cc-bundle-signed-*.tar.gz' --dir /tmp/nvcc
+          tar -xzf /tmp/nvcc/nvidia-cc-bundle-signed-*.tar.gz -C /tmp/nvcc
+          KVER=$(grep '^kernel_version=' /tmp/nvcc/nvidia-cc-bundle/BUILD-INFO | cut -d= -f2)
+          DEST="images/sev-snp-gpu/mkosi.extra.nvidia-cc/usr/lib/nvidia-cc/$KVER"
+          mkdir -p "$DEST"
+          cp -r /tmp/nvcc/nvidia-cc-bundle/modules "$DEST/"
+          cp -r /tmp/nvcc/nvidia-cc-bundle/firmware "$DEST/"
+          cp /tmp/nvcc/nvidia-cc-bundle/module-signing-cert.x509 "$DEST/"
+          tail -c 100 "$DEST/modules/nvidia.ko" | grep -q "Module signature appended" \
+            || { echo "::error::bundle modules are not signed"; exit 1; }
+          echo "Baked signed CC bundle for kernel $KVER"
 
       - name: Build image
         run: |
@@ -200,6 +217,27 @@ jobs:
           fi
           sudo rm -f /tmp/root.img
           echo "OK: no sshd in production image"
+
+      - name: Verify signed NVIDIA CC bundle is baked
+        run: |
+          # The signed module bundle must end up inside the measured rootfs
+          # at /usr/lib/nvidia-cc/<kver>/ — a silently skipped ExtraTrees
+          # leaves the image bootable but with no GPU driver at all.
+          RAW=$(ls images/sev-snp-gpu/privasys-sev-snp-gpu*_*.raw)
+          KVER=$(ls images/sev-snp-gpu/mkosi.extra.nvidia-cc/usr/lib/nvidia-cc/ | head -1)
+          ROOT_GUID=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709
+          read -r START SIZE <<< "$(sudo sfdisk --json "$RAW" \
+            | jq -r --arg t "$ROOT_GUID" \
+              '.partitiontable.partitions[] | select(.type==($t|ascii_upcase)) | "\(.start) \(.size)"' \
+            | head -1)"
+          sudo dd if="$RAW" of=/tmp/root.img bs=512 skip="$START" count="$SIZE" status=none
+          if ! dump.erofs --ls --path="/usr/lib/nvidia-cc/$KVER/modules" /tmp/root.img | grep -qw nvidia.ko; then
+            echo "::error::signed NVIDIA CC bundle missing from image (/usr/lib/nvidia-cc/$KVER)"
+            sudo rm -f /tmp/root.img
+            exit 1
+          fi
+          sudo rm -f /tmp/root.img
+          echo "OK: signed NVIDIA CC bundle present at /usr/lib/nvidia-cc/$KVER"
 
       - name: Package image
         if: startsWith(github.ref, 'refs/tags/sev-snp-gpu-v')

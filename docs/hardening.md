@@ -127,7 +127,7 @@ The GPU images include the NVIDIA H100 Confidential Computing stack:
 
 - **GPU attestation.** The GPU has its own attestation mechanism (via NVIDIA's Remote Attestation Service). CPU attestation proves the VM code is correct. GPU attestation proves the GPU firmware is genuine and CC mode is active.
 - **Encrypted GPU memory.** With Confidential Computing mode enabled, the GPU encrypts data in transit between CPU and GPU memory over the PCIe bus.
-- **NVIDIA driver in the TCB.** The kernel module runs in ring 0 with full access to VM memory. NVIDIA signs the driver, and Canonical co-signs it for Ubuntu. This is an inherent trade-off of confidential GPU computing.
+- **NVIDIA driver in the TCB.** The kernel module runs in ring 0 with full access to VM memory. It is built in CI from NVIDIA's open kernel modules and signed with the kernel build's one-time key, so it is the only NVIDIA module the kernel accepts. This is an inherent trade-off of confidential GPU computing.
 - **Model storage on a separate encrypted disk.** The boot disk carries only a 2 GB `data` placeholder; model weights live on a dedicated cloud persistent disk attached at deploy time, LUKS-encrypted with a TEE-attested key.
 
 ## Accepted trade-offs
@@ -135,7 +135,7 @@ The GPU images include the NVIDIA H100 Confidential Computing stack:
 Deliberate deviations from defaults, documented so they can be re-evaluated:
 
 - **`kernel.apparmor_restrict_unprivileged_userns=0`** (`common/mkosi.extra/etc/sysctl.d/60-apparmor-userns.conf`). Ubuntu 24.04 restricts unprivileged user namespaces by default; container runtimes need them. Relaxing this widens the container-to-kernel attack surface inside the guest. Accepted because workload containers are operator-deployed and measured into the attestation — there are no untrusted local users. Re-evaluate if multi-tenant workloads ever share one CVM.
-- **Out-of-tree NVIDIA CC modules on `tdx-gpu`**. The patched CC modules are loaded at runtime by cvm-runtime-init rather than shipped as part of the kernel package. They satisfy `module.sig_enforce=1` because they are signed with the kernel build's ephemeral key (same `kernel-v*` release); the residual trade-off is that the module loading sequence (unload stock, FLR, insmod patched) happens in a boot script rather than the initrd.
+- **Out-of-tree NVIDIA CC modules on the GPU images** (`tdx-gpu`, `sev-snp-gpu`). The patched CC modules are loaded at runtime by cvm-runtime-init rather than shipped as part of the kernel package. They satisfy `module.sig_enforce=1` because they are signed with the kernel build's ephemeral key (same `kernel-v*` release); the residual trade-off is that the module loading sequence (unload stock, FLR, insmod patched) happens in a boot script rather than the initrd.
 - **Runtime PAM adjustment in GPU bring-up** (`cvm-runtime-init.sh` swaps `pam_systemd` for `pam_permit` because logind session setup fails in CVMs). Only relevant to interactive logins, which exist only in dev builds.
 - **World-readable GPU device nodes** (`chmod 666 /dev/nvidia*` in `cvm-runtime-init.sh`). Standard practice for container GPU passthrough; there are no untrusted local users in the guest.
 
